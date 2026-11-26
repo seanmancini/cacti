@@ -137,7 +137,8 @@ if (cacti_sizeof($parms)) {
 			print "Searching hosts by IP..." . PHP_EOL;
 		}
 
-		$ids_ip = preg_array_key_match("/$ip/", $addresses);
+		$ip_pattern = filter_var($ip, FILTER_VALIDATE_IP) !== false ? '/^' . preg_quote($ip, '/') . '$/' : "/$ip/";
+		$ids_ip = preg_array_key_match($ip_pattern, $addresses);
 		if (cacti_sizeof($ids_ip) == 0) {
 			print "ERROR: Unable to find host in the database matching IP ($ip)" . PHP_EOL;
 			exit(1);
@@ -149,12 +150,22 @@ if (cacti_sizeof($parms)) {
 		exit(1);
 	}
 
-	$ids = array_merge($ids_host, $ids_ip);
+	if ($description != '' && $ip != '') {
+		$ids = array_intersect($ids_host, $ids_ip);
+	} else {
+		$ids = array_merge($ids_host, $ids_ip);
+	}
+
 	$ids = array_unique($ids, SORT_NUMERIC);
 
 	if (cacti_sizeof($ids_id)) {
 		$ids = array_merge($ids, $ids_id);
 		$ids = array_unique($ids, SORT_NUMERIC);
+	}
+
+	if (cacti_sizeof($ids) == 0) {
+		print "ERROR: No devices match the supplied filters" . PHP_EOL;
+		exit(1);
 	}
 
 	$ids_sql = implode(',', $ids);
@@ -221,10 +232,12 @@ function display_help() {
 
 	print 'Required: (on or more)' . PHP_EOL;
 	print "    --description='S' A substring or regular expression of the hostname or description." . PHP_EOL;
-	print "    --ip='S'          A IP or hostname (can also be a FQDN)." . PHP_EOL;
+	print "    --ip='S'          An exact IP address, hostname, or regular expression." . PHP_EOL;
 	print '    --id=N,N,...      A column delimited list of device ids.' . PHP_EOL . PHP_EOL;
 
 	print '   (both --description and --ip can be a regex)' . PHP_EOL . PHP_EOL;
+	print '   When both --description and --ip are supplied, devices must match both.' . PHP_EOL;
+	print '   Explicit --id selections are added to any filter matches.' . PHP_EOL . PHP_EOL;
 	print 'Optional:' . PHP_EOL;
 	print '    --confirm           confirms that you wish to remove matches' . PHP_EOL . PHP_EOL;
 
